@@ -34,16 +34,32 @@ A lightweight web dashboard for displaying Nagios host/service status and acknow
 
 ```text
 nagios-noc-status/
+├── .github/
+│   ├── dependabot.yml
+│   └── workflows/
+│       ├── semgrep.yml
+│       └── tests.yml
 ├── api/
-│   └── noc-ack/
-│       └── index.php
+│   ├── noc-ack/index.php
+│   ├── noc-auth/index.php
+│   ├── noc-notifications/index.php
+│   ├── noc-recheck/index.php
+│   └── noc-status/index.php
 ├── config/
 │   ├── apache/
 │   │   └── nagios-noc-status.conf.example
-│   └── nginx/
-│       └── nagios-noc-status.conf.example
+│   ├── nginx/
+│   │   └── nagios-noc-status.conf.example
+│   └── config.php.example
 ├── docs/
 │   └── INSTALL.md
+├── tests/
+│   ├── ApiTestCase.php
+│   ├── router.php
+│   └── *Test.php
+├── composer.json
+├── composer.lock
+├── phpunit.xml.dist
 ├── index.html
 ├── LICENSE
 ├── README.md
@@ -94,6 +110,37 @@ define(
 Do **not** commit production-specific secrets or credentials to Git. If the configuration contains sensitive or environment-specific information, keep the real file outside the repository or provide a `.example` file instead.
 
 > The current source files may still contain the legacy Nagios paths. Before production deployment, centralize these values in the application configuration and update the scripts to load that configuration.
+
+## Tests
+
+The API endpoints have end-to-end tests in [`tests/`](tests/), written with
+[PHPUnit](https://phpunit.de/) and installed with [Composer](https://getcomposer.org/).
+
+Each test class copies `api/` to a temporary directory with its own
+`config.php`, starts PHP's built-in web server on it and sends real HTTP
+requests. The Nagios `status.dat` is generated per test and the Nagios command
+pipe is replaced by a plain file, so the tests check the HTTP status, the JSON
+response and the exact external command that was written. Nothing touches a
+real Nagios installation.
+
+Requirements: PHP 8.3 or newer with the `dom`, `mbstring`, `xml` and
+`xmlwriter` extensions, and Composer.
+
+```sh
+composer install
+composer test          # or: vendor/bin/phpunit
+```
+
+Without PHP or Composer on the machine, the official container images work too:
+
+```sh
+podman run --rm -v "$PWD":/app:Z -w /app docker.io/library/composer:2 composer install
+podman run --rm -v "$PWD":/app:Z -w /app docker.io/library/php:8.3-cli vendor/bin/phpunit
+```
+
+GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs
+the tests on PHP 8.3, 8.4, 8.5 and 8.6 for every push and pull request.
+Dependabot keeps PHPUnit and the pinned actions up to date.
 
 ## Web server configuration
 
