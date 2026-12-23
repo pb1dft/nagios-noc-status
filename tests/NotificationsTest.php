@@ -81,6 +81,7 @@ final class NotificationsTest extends ApiTestCase
         self::assertSame(400, $r['status']);
         self::assertSame(['error' => 'reason is required'], $r['json']);
         self::assertSame('', $this->writtenCommand());
+        self::assertSame([], $this->auditLines());
     }
 
     public function testReasonCannotInjectACommand(): void
@@ -102,6 +103,7 @@ final class NotificationsTest extends ApiTestCase
         self::assertFalse($r['json']['changed']);
         self::assertTrue($r['json']['notifications_enabled']);
         self::assertSame('', $this->writtenCommand());
+        self::assertSame([], $this->auditLines());
     }
 
     public function testEnableIsConfirmedOnceNagiosUpdatesTheStatusFile(): void
@@ -120,7 +122,8 @@ final class NotificationsTest extends ApiTestCase
             'authenticated' => true,
             'username' => 'alice',
         ], $r['json']);
-        $this->assertCommand('ENABLE_NOTIFICATIONS', $before);
+        $this->assertCommand('ENABLE_NOTIFICATIONS;alice', $before);
+        self::assertSame(['notifications ENABLED by alice (from 127.0.0.1)'], $this->auditLines());
     }
 
     /**
@@ -140,6 +143,10 @@ final class NotificationsTest extends ApiTestCase
         self::assertFalse($r['json']['notifications_enabled']);
         self::assertTrue($r['json']['confirmed_notifications_enabled']);
         $this->assertCommand('DISABLE_NOTIFICATIONS;alice;Notifications disabled: Planned maintenance', $before);
+        self::assertSame(
+            ['notifications DISABLED by alice, reason: Planned maintenance (from 127.0.0.1)'],
+            $this->auditLines()
+        );
     }
 
     /**

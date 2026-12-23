@@ -38,3 +38,23 @@ define(
     'NAGIOS_COMMAND_FILE',
     '/var/spool/nagios/cmd/nagios.cmd'
 );
+
+
+/* ================================================================
+ * AUDIT LOG (optional)
+ * ================================================================ */
+
+/*
+ * Who switched Nagios notifications on or off, and why.
+ *
+ * By default this goes to syslog/journald:
+ *
+ *     journalctl -t nagios-noc-status
+ *
+ * Uncomment to append it to a file instead. The web server user
+ * (apache / nginx / php-fpm) must be able to write to it.
+ */
+// define(
+//     'NOC_AUDIT_LOG',
+//     '/var/log/nagios-noc-status/audit.log'
+// );
