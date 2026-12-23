@@ -109,6 +109,22 @@ Typical location:
 
 Do not copy the password file into the web root.
 
+The API only trusts the user the web server has authenticated (`REMOTE_USER`).
+It never uses credentials PHP reads from the request itself (`PHP_AUTH_USER`),
+because the web server may not have checked them. Each endpoint therefore
+needs the right web-server rule:
+
+| Endpoint | Access |
+|---|---|
+| `api/noc-status/` | open (read-only) |
+| `api/noc-notifications/` | GET open, POST needs a valid user |
+| `api/noc-auth/` | open without credentials; credentials that are sent are always verified |
+| `api/noc-ack/`, `api/noc-recheck/` | valid user |
+
+The dashboard page and the read-only endpoints stay open, so a wall screen or
+kiosk can show the dashboard without a login prompt. Both example configurations
+implement this table.
+
 ### Apache
 
 Copy the example configuration:
@@ -129,10 +145,13 @@ Set the correct:
 - `DocumentRoot`
 - `AuthUserFile`
 
+Keep the `AuthName` at `Nagios NOC`: it is the realm `noc-auth` sends, so a
+browser logs in once for all endpoints.
+
 Enable required modules and the site:
 
 ```bash
-sudo a2enmod auth_basic authn_file
+sudo a2enmod auth_basic authn_file authz_user
 sudo a2ensite nagios-noc-status.conf
 sudo apache2ctl configtest
 sudo systemctl reload apache2
@@ -166,7 +185,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The Nginx PHP configuration should pass the authenticated username to PHP:
+Every location that uses a user name passes the authenticated user to PHP:
 
 ```nginx
 fastcgi_param REMOTE_USER $remote_user;
@@ -204,9 +223,8 @@ HTTP can be useful temporarily during initial testing, but production deployment
 
 Open the configured hostname in a browser.
 
-You should receive a Basic Authentication prompt.
-
-Log in using a user from the Nagios htpasswd file.
+The dashboard loads without a login. Click **LOGIN** to get the Basic
+Authentication prompt, and log in using a user from the Nagios htpasswd file.
 
 Verify that:
 
@@ -295,7 +313,10 @@ For Nginx + PHP-FPM, ensure the PHP location contains:
 fastcgi_param REMOTE_USER $remote_user;
 ```
 
-Apache normally provides `REMOTE_USER` when Basic Authentication is configured.
+Apache provides `REMOTE_USER` when Basic Authentication is configured for the
+endpoint. If LOGIN keeps asking for a password, or actions return 401 after
+logging in, the endpoint is missing its web-server rule (see the table in
+section 5).
 
 ## 10. Production checklist
 

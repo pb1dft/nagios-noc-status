@@ -3,33 +3,50 @@
 
     DocumentRoot /var/www/nagios-noc-status
 
+    # The dashboard and the read-only API are open, so a wall screen or kiosk
+    # can show it without logging in. To require a login for everything, put
+    # "Require valid-user" (plus the Auth* lines below) on this directory.
     <Directory /var/www/nagios-noc-status>
         Options -Indexes
         AllowOverride None
+        Require all granted
+    </Directory>
 
+    # Credentials for the API. PHP only trusts REMOTE_USER, which Apache sets
+    # after checking the password, so every endpoint that uses a user name
+    # must be covered by a Require valid-user below.
+    <Directory /var/www/nagios-noc-status/api>
         AuthType Basic
         AuthName "Nagios NOC"
+        AuthBasicProvider file
         AuthUserFile /etc/nagios/htpasswd.users
-        Require valid-user
+        Require all granted
+    </Directory>
+
+    # Login check and LOGIN link. Without credentials PHP answers 401 itself
+    # (JSON for the dashboard's check, a challenge for the LOGIN link), so an
+    # unattended screen never gets a login prompt. Credentials the browser
+    # does send are always verified by Apache.
+    <Directory /var/www/nagios-noc-status/api/noc-auth>
+        <RequireAny>
+            Require expr "-z %{HTTP:Authorization}"
+            Require valid-user
+        </RequireAny>
+    </Directory>
+
+    # Reading the notification state is open; changing it needs a login.
+    <Directory /var/www/nagios-noc-status/api/noc-notifications>
+        <RequireAny>
+            Require method GET HEAD
+            Require valid-user
+        </RequireAny>
     </Directory>
 
     <Directory /var/www/nagios-noc-status/api/noc-ack>
-        Options -Indexes
-        AllowOverride None
-
-        AuthType Basic
-        AuthName "Nagios NOC"
-        AuthUserFile /etc/nagios/htpasswd.users
         Require valid-user
     </Directory>
 
     <Directory /var/www/nagios-noc-status/api/noc-recheck>
-        Options -Indexes
-        AllowOverride None
-
-        AuthType Basic
-        AuthName "Nagios NOC"
-        AuthUserFile /etc/nagios/htpasswd.users
         Require valid-user
     </Directory>
 
