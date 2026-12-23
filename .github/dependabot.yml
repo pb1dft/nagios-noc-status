@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # GitHub Actions in .github/workflows (pinned to commit SHAs; Dependabot updates
+  # the SHA and the version comment)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

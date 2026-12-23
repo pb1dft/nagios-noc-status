@@ -47,6 +47,7 @@ nagios-noc-status/
 ├── index.html
 ├── LICENSE
 ├── README.md
+├── SECURITY.md
 └── .gitignore
 ```
 
@@ -120,6 +121,8 @@ The dashboard should be served over HTTPS in production.
 The Nagios command file must not be located inside the web document root.
 
 The web server user needs the minimum permissions required to access the Nagios status information and submit external commands.
+
+Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## Acknowledgements
 
