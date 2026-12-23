@@ -1,1 +1,55 @@
+# ---------------------------------------------------------------- local config / secrets
+# Real configuration (only config/*.example belongs in git)
 /api/config.php
+/config/config.php
+/config/apache/*.conf
+/config/nginx/*.conf
+.env
+.env.*
+!.env.example
+# Credentials and keys
+.htpasswd
+*.htpasswd
+htpasswd*
+*.pem
+*.key
+*.crt
+*.p12
+
+# ---------------------------------------------------------------- Nagios test/runtime data
+status.dat
+*.cmd
+
+# ---------------------------------------------------------------- Composer / PHPUnit
+/vendor/
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+composer.phar
+
+# ---------------------------------------------------------------- editors / IDEs
+.vscode/
+.idea/
+*.code-workspace
+.project
+.settings/
+nbproject/
+*.sublime-*
+*.swp
+*.swo
+*~
+\#*\#
+.#*
+
+# ---------------------------------------------------------------- OS
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------- logs / temp
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
