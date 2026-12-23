@@ -802,6 +802,24 @@
 
 
         /* ============================================================
+           TIMING
+           ============================================================ */
+
+        // Dashboard refresh interval.
+        const REFRESH_INTERVAL_MS = 60 * 1000;
+
+        // A request that takes longer than this is aborted, so a hung
+        // connection can never block later refreshes. Actions (POST) get
+        // more time: the notifications API waits up to ~5 s for Nagios.
+        const REQUEST_TIMEOUT_MS = 15 * 1000;
+        const ACTION_TIMEOUT_MS = 30 * 1000;
+
+        // Safety net for unattended screens (kiosks): reload the whole page
+        // after this long, as soon as no dialog or action is in progress.
+        const PAGE_RELOAD_AFTER_MS = 6 * 60 * 60 * 1000;
+
+
+        /* ============================================================
            APPLICATION STATE
            ============================================================ */
 
@@ -814,6 +832,8 @@
         let disableNotificationsModal = null;
         let notificationsEnabled = false;
         let notificationsToggleInFlight = false;
+        let refreshInFlight = false;
+        const pageLoadedAt = Date.now();
 
 
         /* ============================================================
@@ -839,6 +859,31 @@
         /* ============================================================
            UTILITY FUNCTIONS
            ============================================================ */
+
+        /**
+         * fetch() with a timeout. Without one, a connection that hangs
+         * (e.g. after a network hiccup) never settles; the browser only
+         * allows a few connections per server, so a handful of hung
+         * requests would block every later refresh without any error.
+         */
+        async function fetchWithTimeout(url, options = {}) {
+            const method = String(options.method || 'GET').toUpperCase();
+            const timeoutMs = method === 'GET' ? REQUEST_TIMEOUT_MS : ACTION_TIMEOUT_MS;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+            try {
+                return await fetch(url, { ...options, signal: controller.signal });
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    throw new Error(`Request timed out after ${timeoutMs / 1000} s.`);
+                }
+                throw error;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
 
         /**
          * Escape HTML-sensitive characters in dynamic values.
@@ -967,7 +1012,7 @@
 
         async function loadNotificationState() {
             try {
-                const response = await fetch(`${NOTIFICATIONS_URL}?_=${Date.now()}`, {
+                const response = await fetchWithTimeout(`${NOTIFICATIONS_URL}?_=${Date.now()}`, {
                     method: 'GET',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -1065,7 +1110,7 @@
             }
 
             try {
-                const response = await fetch(NOTIFICATIONS_URL, {
+                const response = await fetchWithTimeout(NOTIFICATIONS_URL, {
                     method: 'POST',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -1136,7 +1181,7 @@
          */
         async function checkAuthentication() {
             try {
-                const response = await fetch(`${AUTH_URL}?_=${Date.now()}`, {
+                const response = await fetchWithTimeout(`${AUTH_URL}?_=${Date.now()}`, {
                     method: 'GET',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -1448,7 +1493,7 @@
             renderProblems(currentProblems);
 
             try {
-                const response = await fetch(RECHECK_URL, {
+                const response = await fetchWithTimeout(RECHECK_URL, {
                     method: 'POST',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -1514,7 +1559,7 @@
             submit.textContent = 'Acknowledging...';
 
             try {
-                const response = await fetch(ACK_URL, {
+                const response = await fetchWithTimeout(ACK_URL, {
                     method: 'POST',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -1573,8 +1618,22 @@
          * render unhandled problems, and update connection status.
          */
         async function loadNocStatus() {
+            // Never run two refreshes at once: a slow one is aborted by its
+            // timeout, after which the next interval tick starts a fresh one.
+            if (refreshInFlight) return;
+            refreshInFlight = true;
+
             try {
-                const response = await fetch(`${API_URL}?_=${Date.now()}`, {
+                await refreshNocStatus();
+            } finally {
+                refreshInFlight = false;
+            }
+        }
+
+
+        async function refreshNocStatus() {
+            try {
+                const response = await fetchWithTimeout(`${API_URL}?_=${Date.now()}`, {
                     cache: 'no-store',
                     credentials: 'same-origin',
                     headers: {
@@ -1648,7 +1707,8 @@
 
         /**
          * Initialize the acknowledgement modal, load the initial
-         * NOC status, and start the 60-second refresh interval.
+         * NOC status, and start the refresh interval and the periodic
+         * safety reload.
          */
         document.addEventListener('DOMContentLoaded', () => {
             ackModal = new bootstrap.Modal(document.getElementById('ackModal'));
@@ -1659,8 +1719,23 @@
             document.getElementById('disable-notifications-submit').addEventListener('click', submitDisableNotifications);
 
             loadNocStatus();
-            setInterval(loadNocStatus, 60000);
+            setInterval(loadNocStatus, REFRESH_INTERVAL_MS);
+            setInterval(reloadPageIfDue, REFRESH_INTERVAL_MS);
         });
+
+
+        /**
+         * Reload the page once PAGE_RELOAD_AFTER_MS has passed, but only
+         * when nobody is in the middle of something: no open dialog, no
+         * acknowledgement, recheck or notification change in flight.
+         */
+        function reloadPageIfDue() {
+            if (Date.now() - pageLoadedAt < PAGE_RELOAD_AFTER_MS) return;
+            if (document.querySelector('.modal.show')) return;
+            if (notificationsToggleInFlight || recheckInProgress.size > 0 || refreshInFlight) return;
+
+            window.location.reload();
+        }
 
 
         /* ============================================================
