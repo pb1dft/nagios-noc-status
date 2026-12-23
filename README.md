@@ -171,6 +171,20 @@ The web server user needs the minimum permissions required to access the Nagios 
 
 Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
 
+## Notification changes
+
+Logged-in users can switch Nagios' global notifications off (with a reason)
+and back on. Every change is recorded twice:
+
+- **nagios.log**: the API sends `DISABLE_NOTIFICATIONS;<user>;Notifications disabled: <reason>`
+  and `ENABLE_NOTIFICATIONS;<user>`. Nagios ignores the arguments of these commands
+  but logs the whole line as `EXTERNAL COMMAND: ...` when `log_external_commands=1`
+  is set in `nagios.cfg` (the default).
+- **Audit log**: the API itself logs `notifications DISABLED by <user>, reason: <reason> (from <ip>)`
+  and `notifications ENABLED by <user> (from <ip>)` to syslog/journald
+  (`journalctl -t nagios-noc-status`), or to the file set as `NOC_AUDIT_LOG`
+  in `config.php`.
+
 ## Acknowledgements
 
 The dashboard supports non-persistent and persistent acknowledgement comments.

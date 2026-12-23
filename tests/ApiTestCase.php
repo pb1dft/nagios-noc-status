@@ -28,12 +28,14 @@ abstract class ApiTestCase extends TestCase
 
     protected static string $statusFile = '';
     protected static string $commandFile = '';
+    protected static string $auditFile = '';
 
     public static function setUpBeforeClass(): void
     {
         self::$root = sys_get_temp_dir() . '/noc-test-' . bin2hex(random_bytes(6));
         self::$statusFile = self::$root . '/status.dat';
         self::$commandFile = self::$root . '/nagios.cmd';
+        self::$auditFile = self::$root . '/audit.log';
 
         self::copyDir(dirname(__DIR__) . '/api', self::$root . '/www/api');
         @unlink(self::$root . '/www/api/config.php');
@@ -44,6 +46,7 @@ abstract class ApiTestCase extends TestCase
             "<?php\n"
             . 'define(\'NAGIOS_STATUS_FILE\', ' . var_export(self::$statusFile, true) . ");\n"
             . 'define(\'NAGIOS_COMMAND_FILE\', ' . var_export(self::$commandFile, true) . ");\n"
+            . 'define(\'NOC_AUDIT_LOG\', ' . var_export(self::$auditFile, true) . ");\n"
         );
 
         self::startServer();
@@ -63,6 +66,7 @@ abstract class ApiTestCase extends TestCase
     protected function setUp(): void
     {
         file_put_contents(self::$commandFile, '');
+        @unlink(self::$auditFile);
         $this->writeStatus([], []);
     }
 
@@ -149,6 +153,22 @@ abstract class ApiTestCase extends TestCase
     protected function writtenCommand(): string
     {
         return rtrim((string)file_get_contents(self::$commandFile), "\n");
+    }
+
+    /**
+     * Lines written to the audit log (NOC_AUDIT_LOG), without timestamps.
+     *
+     * @return list<string>
+     */
+    protected function auditLines(): array
+    {
+        if (!is_file(self::$auditFile)) {
+            return [];
+        }
+
+        $lines = file(self::$auditFile, FILE_IGNORE_NEW_LINES) ?: [];
+
+        return array_map(static fn (string $l): string => (string)preg_replace('/^\[[^\]]+\] /', '', $l), $lines);
     }
 
     /**

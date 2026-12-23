@@ -84,6 +84,37 @@ function writeNagiosCommand(string $file, string $command): void
     }
 }
 
+/**
+ * Record who changed the global notification state, and why.
+ *
+ * Goes to syslog/journald (ident "nagios-noc-status", see
+ * journalctl -t nagios-noc-status), or, when NOC_AUDIT_LOG is defined in
+ * config.php, appended to that file instead.
+ */
+function auditLog(string $message): void
+{
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '-';
+    $line = sprintf('%s (from %s)', $message, $remote);
+
+    if (defined('NOC_AUDIT_LOG') && NOC_AUDIT_LOG !== '') {
+        $written = @file_put_contents(
+            NOC_AUDIT_LOG,
+            '[' . date('c') . '] ' . $line . PHP_EOL,
+            FILE_APPEND | LOCK_EX
+        );
+
+        if ($written !== false) {
+            return;
+        }
+
+        error_log('NOC notifications API: cannot write audit log ' . NOC_AUDIT_LOG);
+    }
+
+    openlog('nagios-noc-status', LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, $line);
+    closelog();
+}
+
 function cleanCommandField(string $value, string $name, int $maxLength = 1000): string
 {
     $value = trim($value);
@@ -189,10 +220,19 @@ try {
         exit;
     }
 
+    /*
+     * ENABLE_NOTIFICATIONS and DISABLE_NOTIFICATIONS take no arguments:
+     * Nagios ignores what follows the command name, but writes the whole
+     * line to nagios.log ("EXTERNAL COMMAND: ...") when
+     * log_external_commands=1. The user and reason are appended for that
+     * log; auditLog() records the change independently of that setting.
+     */
+    $author = cleanCommandField($username, 'username', 255);
+
     if ($requestedState) {
-        $command = 'ENABLE_NOTIFICATIONS';
+        $command = sprintf('ENABLE_NOTIFICATIONS;%s', $author);
+        $auditMessage = sprintf('notifications ENABLED by %s', $author);
     } else {
-        $author = cleanCommandField($username, 'username', 255);
         $reasonText = cleanCommandField((string)($reason ?? ''), 'reason', 1000);
 
         $comment = cleanCommandField('Notifications disabled: ' . $reasonText, 'reason comment', 1500);
@@ -201,9 +241,11 @@ try {
             $author,
             $comment
         );
+        $auditMessage = sprintf('notifications DISABLED by %s, reason: %s', $author, $reasonText);
     }
 
     writeNagiosCommand($commandFile, $command);
+    auditLog($auditMessage);
 
     $confirmedState = $requestedState;
 
