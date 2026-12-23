@@ -150,6 +150,12 @@ Example configurations are provided for:
 - Nginx: `config/nginx/nagios-noc-status.conf.example`
 
 Both examples use the Nagios htpasswd file for HTTP Basic Authentication.
+The dashboard and its read-only API stay open (for wall screens and kiosks);
+acknowledging, rechecking and changing notifications need a login. The API only
+trusts the user the web server has verified (`REMOTE_USER`), so the web-server
+rules are what protects these actions: see
+[INSTALL.md](docs/INSTALL.md#5-configure-basic-authentication) for the
+per-endpoint table.
 
 Adjust the following for your environment:
 

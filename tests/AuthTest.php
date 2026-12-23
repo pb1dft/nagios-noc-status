@@ -18,15 +18,46 @@ final class AuthTest extends ApiTestCase
         self::assertArrayNotHasKey('www-authenticate', $r['headers']);
     }
 
-    public function testAuthCheckWithBasicAuth(): void
+    /**
+     * PHP fills PHP_AUTH_USER from any Authorization header, even when the web
+     * server never checked the password. Only REMOTE_USER may count as a login.
+     */
+    public function testAuthCheckIgnoresUnverifiedBasicCredentials(): void
     {
         $r = $this->request('GET', 'noc-auth', null, null, [
             'X-NOC-AUTH-CHECK' => '1',
-            'Authorization' => 'Basic ' . base64_encode('alice:secret'),
+            'Authorization' => 'Basic ' . base64_encode('mallory:wrong'),
         ]);
 
-        self::assertSame(200, $r['status']);
-        self::assertSame(['authenticated' => true, 'username' => 'alice'], $r['json']);
+        self::assertSame(401, $r['status']);
+        self::assertSame(['authenticated' => false], $r['json']);
+    }
+
+    public function testLoginLinkIgnoresUnverifiedBasicCredentials(): void
+    {
+        $r = $this->request('GET', 'noc-auth', null, null, [
+            'Authorization' => 'Basic ' . base64_encode('mallory:wrong'),
+        ]);
+
+        self::assertSame(401, $r['status']);
+        self::assertSame('Basic realm="Nagios NOC"', $r['headers']['www-authenticate']);
+    }
+
+    public function testUnverifiedCredentialsCannotChangeNotifications(): void
+    {
+        $login = $this->request('GET', 'noc-auth', null, null, [
+            'X-NOC-AUTH-CHECK' => '1',
+            'Authorization' => 'Basic ' . base64_encode('mallory:wrong'),
+        ]);
+        $cookie = explode(';', $login['headers']['set-cookie'] ?? '')[0];
+
+        $r = $this->request('POST', 'noc-notifications', ['enabled' => false, 'reason' => 'forged'], null, [
+            'Cookie' => $cookie,
+            'Authorization' => 'Basic ' . base64_encode('mallory:wrong'),
+        ]);
+
+        self::assertSame(401, $r['status']);
+        self::assertSame('', $this->writtenCommand());
     }
 
     public function testAuthCheckWithRemoteUser(): void

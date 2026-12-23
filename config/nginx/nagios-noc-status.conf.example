@@ -1,3 +1,10 @@
+# noc-auth: verify credentials when the browser sends them, otherwise let PHP
+# answer (401 JSON for the dashboard's check, a challenge for the LOGIN link).
+map $http_authorization $noc_auth_realm {
+    ""      off;
+    default "Nagios NOC";
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -16,7 +23,7 @@ server {
     }
 
     # ------------------------------------------------------------
-    # Public API endpoints
+    # Read-only API (open) and login check
     # ------------------------------------------------------------
 
     location = /api/noc-status/ {
@@ -27,11 +34,32 @@ server {
         fastcgi_pass unix:/run/php/php8.2-fpm.sock;
     }
 
+    # PHP only trusts REMOTE_USER, which is set after nginx checked the
+    # password; every location that uses a user name passes it on.
     location = /api/noc-auth/ {
+        auth_basic $noc_auth_realm;
+        auth_basic_user_file /etc/nagios/htpasswd.users;
+
         try_files /api/noc-auth/index.php =404;
 
         include snippets/fastcgi-php.conf;
         fastcgi_param SCRIPT_FILENAME $document_root/api/noc-auth/index.php;
+        fastcgi_param REMOTE_USER $remote_user;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+    }
+
+    # Reading the notification state is open; changing it needs a login.
+    location = /api/noc-notifications/ {
+        limit_except GET {
+            auth_basic "Nagios NOC";
+            auth_basic_user_file /etc/nagios/htpasswd.users;
+        }
+
+        try_files /api/noc-notifications/index.php =404;
+
+        include snippets/fastcgi-php.conf;
+        fastcgi_param SCRIPT_FILENAME $document_root/api/noc-notifications/index.php;
+        fastcgi_param REMOTE_USER $remote_user;
         fastcgi_pass unix:/run/php/php8.2-fpm.sock;
     }
 
@@ -47,6 +75,7 @@ server {
 
         include snippets/fastcgi-php.conf;
         fastcgi_param SCRIPT_FILENAME $document_root/api/noc-ack/index.php;
+        fastcgi_param REMOTE_USER $remote_user;
         fastcgi_pass unix:/run/php/php8.2-fpm.sock;
     }
 
@@ -58,6 +87,7 @@ server {
 
         include snippets/fastcgi-php.conf;
         fastcgi_param SCRIPT_FILENAME $document_root/api/noc-recheck/index.php;
+        fastcgi_param REMOTE_USER $remote_user;
         fastcgi_pass unix:/run/php/php8.2-fpm.sock;
     }
 

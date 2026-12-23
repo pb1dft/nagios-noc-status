@@ -6,21 +6,19 @@ session_start();
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
+/**
+ * The user the web server has authenticated, or '' if there is none.
+ *
+ * Only REMOTE_USER is trusted: Apache and Nginx set it after checking the
+ * password against the htpasswd file. PHP_AUTH_USER is deliberately not
+ * used, because PHP fills it from whatever Authorization header the client
+ * sends, even when the web server never verified those credentials.
+ */
 function getAuthenticatedUsername(): string
 {
-    $phpAuthUser = isset($_SERVER['PHP_AUTH_USER'])
-        ? trim((string)$_SERVER['PHP_AUTH_USER'])
-        : '';
-
-    if ($phpAuthUser !== '') {
-        return $phpAuthUser;
-    }
-
-    $remoteUser = isset($_SERVER['REMOTE_USER'])
+    return isset($_SERVER['REMOTE_USER'])
         ? trim((string)$_SERVER['REMOTE_USER'])
         : '';
-
-    return $remoteUser;
 }
 
 function getSessionUsername(): string
@@ -46,8 +44,8 @@ function clearSessionUsername(): void
  * Dashboard AJAX authentication check.
  *
  * The dashboard sends X-NOC-AUTH-CHECK: 1.
- * If the browser has authenticated credentials, PHP receives
- * PHP_AUTH_USER and returns JSON.
+ * If the web server has authenticated the browser, PHP receives
+ * REMOTE_USER and returns JSON.
  *
  * If not authenticated, return 401. Because this request is made
  * by fetch(), the browser will not necessarily display a login
